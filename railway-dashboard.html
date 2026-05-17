@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Дашборд начальника вокзала</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        rail: { 50:'#f0f9ff',100:'#e0f2fe',200:'#bae6fd',300:'#7dd3fc',400:'#38bdf8',500:'#0ea5e9',600:'#0284c7',700:'#0369a1',800:'#075985',900:'#0c4a6e' }
+      }
+    }
+  }
+}
+</script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .blink { animation: blink 1s infinite; }
+  .scrollbar-hide::-webkit-scrollbar { display:none; }
+  .scrollbar-hide { -ms-overflow-style:none; scrollbar-width:none; }
+  .card-hover { transition: transform 0.2s, box-shadow 0.2s; }
+  .card-hover:hover { transform: translateY(-2px); box-shadow: 0 8px 25px rgba(0,0,0,0.3); }
+  .platform-btn { transition: all 0.3s; }
+  .platform-btn:hover { transform: scale(1.05); }
+  .progress-bar { transition: width 0.5s ease; }
+  @media (max-width:767px) {
+    .train-table { display:none !important; }
+    .train-cards { display:flex !important; }
+  }
+  @media (min-width:768px) {
+    .train-cards { display:none !important; }
+  }
+</style>
+</head>
+<body class="bg-gray-100 dark:bg-gray-900 text-gray-800 dark:text-gray-200 min-h-screen transition-colors duration-300">
+
+<!-- HEADER -->
+<header class="bg-gray-800 dark:bg-gray-950 text-white shadow-lg sticky top-0 z-50">
+  <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <i class="fas fa-train text-2xl text-rail-400"></i>
+      <h1 class="text-lg font-bold">Дашборд вокзала</h1>
+    </div>
+    <div class="flex items-center gap-4">
+      <select id="roleSelect" class="bg-gray-700 rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-rail-400">
+        <option value="chief">Начальник</option>
+        <option value="dispatcher">Диспетчер</option>
+        <option value="security">Охрана</option>
+      </select>
+      <button id="themeToggle" class="p-2 rounded hover:bg-gray-700 transition"><i class="fas fa-sun text-yellow-400"></i></button>
+    </div>
+  </div>
+</header>
+
+<!-- TABS -->
+<div class="max-w-7xl mx-auto px-4 pt-4">
+  <div class="flex gap-2 border-b border-gray-300 dark:border-gray-700">
+    <button id="tabDashboard" class="px-4 py-2 font-semibold border-b-2 border-rail-500 text-rail-500">Дашборд</button>
+    <button id="tabAnalytics" class="px-4 py-2 font-semibold border-b-2 border-transparent hover:text-rail-400">Аналитика</button>
+  </div>
+</div>
+
+<!-- DASHBOARD TAB -->
+<div id="dashboardTab" class="max-w-7xl mx-auto px-4 py-4 space-y-4">
+
+  <!-- KPI -->
+  <div id="kpiSection" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div class="bg-white dark:bg-gray-800 rounded-xl p-4 shadow card-hover">
+      <div class="flex items-center justify-between mb-2"><span class="text-sm text-gray-500 dark:text-gray-400">Загрузка вокзала</span><i class="fas fa-users text-rail-400"></i></div>
+      <div id="kpiLoad" class="text-2xl font-bold">—</div>
+      <div id="kpiLoadBar" class="mt-2 h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden"><div class="h-full bg-rail-500 progress-bar" style="width:0%"></div></div>
+    </div>
+    <div class="bg-white dark:bg-gray-800 rounded-xl p-4 shadow card-hover">
+      <div class="flex items-center justify-between mb-2"><span class="text-sm text-gray-500 dark:text-gray-400">Поезда на станции</span><i class="fas fa-train text-green-500"></i></div>
+      <div class="flex gap-4 text-xl font-bold">
+        <span id="kpiAtStation" class="text-green-500">—</span>
+        <span id="kpiInTransit" class="text-blue-500">—</span>
+        <span id="kpiDelayed" class="text-red-500">—</span>
+      </div>
+      <div class="text-xs text-gray-400 mt-1">на станции / в пути / задержаны</div>
+    </div>
+    <div class="bg-white dark:bg-gray-800 rounded-xl p-4 shadow card-hover">
+      <div class="flex items-center justify-between mb-2"><span class="text-sm text-gray-500 dark:text-gray-400">Безопасность</span><i id="safetyIcon" class="fas fa-shield-alt text-green-500"></i></div>
+      <div id="kpiSafety" class="text-2xl font-bold text-green-500">НОРМА</div>
+    </div>
+    <div class="bg-white dark:bg-gray-800 rounded-xl p-4 shadow card-hover">
+      <div class="flex items-center justify-between mb-2"><span class="text-sm text-gray-500 dark:text-gray-400">Ближайшее отправление</span><i class="fas fa-clock text-yellow-500"></i></div>
+      <div id="kpiNextDep" class="text-lg font-bold">—</div>
+      <div id="kpiNextDepDetail" class="text-xs text-gray-400 mt-1">—</div>
+    </div>
+  </div>
+
+  <!-- RECOMMENDATIONS -->
+  <div id="recommendationsSection" class="bg-white dark:bg-gray-800 rounded-xl p-4 shadow">
+    <h3 class="font-bold mb-3 flex items-center gap-2"><i class="fas fa-lightbulb text-yellow-500"></i> Рекомендации</h3>
+    <div id="recommendationsList" class="space-y-2"></div>
+  </div>
+
+  <!-- MAIN CONTENT -->
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+
+    <!-- LEFT: TRAIN TABLE -->
+    <div id="trainsSection" class="lg:col-span-2 bg-white dark:bg-gray-800 rounded-xl p-4 shadow">
+      <div class="flex flex-wrap items-center gap-2 mb-3">
+        <h3 class="font-bold flex-1"><i class="fas fa-table text-rail-400 mr-1"></i> Поезда</h3>
+        <select id="filterStatus" class="bg-gray-100 dark:bg-gray-700 rounded px-2 py-1 text-sm">
+          <option value="all">Все</option>
+          <option value="at_station">На станции</option>
+          <option value="delayed">Опаздывают</option>
+        </select>
+        <input id="searchTrain" type="text" placeholder="Номер поезда…" class="bg-gray-100 dark:bg-gray-700 rounded px-2 py-1 text-sm w-32">
+        <button id="exportCsv" class="bg-rail-600 hover:bg-rail-700 text-white px-3 py-1 rounded text-sm"><i class="fas fa-download mr-1"></i>CSV</button>
+      </div>
+      <!-- TABLE -->
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm train-table">
+          <thead>
+            <tr class="bg-gray-100 dark:bg-gray-700 text-left">
+              <th class="px-3 py-2 cursor-pointer hover:text-rail-400" data-sort="number">№ <i class="fas fa-sort text-xs"></i></th>
+              <th class="px-3 py-2 cursor-pointer hover:text-rail-400" data-sort="direction">Направление <i class="fas fa-sort text-xs"></i></th>
+              <th class="px-3 py-2 cursor-pointer hover:text-rail-400" data-sort="platform">Платформа <i class="fas fa-sort text-xs"></i></th>
+              <th class="px-3 py-2 cursor-pointer hover:text-rail-400" data-sort="status">Статус <i class="fas fa-sort text-xs"></i></th>
+              <th class="px-3 py-2 cursor-pointer hover:text-rail-400" data-sort="delay">Задержка <i class="fas fa-sort text-xs"></i></th>
+              <th class="px-3 py-2">Пассажиры</th>
+            </tr>
+          </thead>
+          <tbody id="trainTableBody"></tbody>
+        </table>
+      </div>
+      <!-- CARDS (mobile) -->
+      <div id="trainCards" class="train-cards flex-col gap-3"></div>
+    </div>
+
+    <!-- RIGHT: EVENTS + STATION SCHEME -->
+    <div class="space-y-4">
+      <!-- EVENTS -->
+      <div id="eventsSection" class="bg-white dark:bg-gray-800 rounded-xl p-4 shadow">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-bold"><i class="fas fa-bell text-yellow-500 mr-1"></i> События</h3>
+          <select id="filterEvent" class="bg-gray-100 dark:bg-gray-700 rounded px-2 py-1 text-xs">
+            <option value="all">Все</option>
+            <option value="delay">Задержки</option>
+            <option value="arrival">Прибытия</option>
+          </select>
+        </div>
+        <div id="eventsList" class="space-y-2 max-h-64 overflow-y-auto scrollbar-hide"></div>
+      </div>
+
+      <!-- STATION SCHEME -->
+      <div id="stationSection" class="bg-white dark:bg-gray-800 rounded-xl p-4 shadow">
+        <h3 class="font-bold mb-3"><i class="fas fa-map-marker-alt text-rail-400 mr-1"></i> Схема вокзала</h3>
+        <div id="stationScheme" class="space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- STAFF -->
+  <div id="staffSection" class="bg-white dark:bg-gray-800 rounded-xl p-4 shadow">
+    <h3 class="font-bold mb-3"><i class="fas fa-user-tie text-rail-400 mr-1"></i> Персонал</h3>
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div>
+        <div class="flex justify-between text-sm mb-1"><span>Дежурные</span><span id="staffDuty">—</span></div>
+        <div class="h-3 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden"><div id="barDuty" class="h-full bg-blue-500 progress-bar" style="width:0%"></div></div>
+      </div>
+      <div>
+        <div class="flex justify-between text-sm mb-1"><span>Кассиры</span><span id="staffCashiers">—</span></div>
+        <div class="h-3 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden"><div id="barCashiers" class="h-full bg-green-500 progress-bar" style="width:0%"></div></div>
+      </div>
+      <div>
+        <div class="flex justify-between text-sm mb-1"><span>Охрана</span><span id="staffSecurity">—</span></div>
+        <div class="h-3 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden"><div id="barSecurity" class="h-full bg-red-500 progress-bar" style="width:0%"></div></div>
+      </div>
+    </div>
+    <div class="flex items-center gap-4 mt-3">
+      <button id="btnReplacement" class="bg-rail-600 hover:bg-rail-700 text-white px-4 py-1.5 rounded text-sm"><i class="fas fa-user-plus mr-1"></i> Вызвать подмену</button>
+      <div class="text-sm"><i class="fas fa-clock text-red-500 mr-1"></i> Конец смены охраны: <span id="securityTimer" class="font-mono font-bold">--:--:--</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ANALYTICS TAB -->
+<div id="analyticsTab" class="max-w-7xl mx-auto px-4 py-4 space-y-4 hidden">
+  <div class="bg-white dark:bg-gray-800 rounded-xl p-4 shadow">
+    <h3 class="font-bold mb-4"><i class="fas fa-chart-line text-rail-400 mr-1"></i> Задержки по часам</h3>
+    <canvas id="delayChart" height="100"></canvas>
+  </div>
+  <div class="bg-white dark:bg-gray-800 rounded-xl p-4 shadow">
+    <h3 class="font-bold mb-3"><i class="fas fa-table text-rail-400 mr-1"></i> Таблица поездов</h3>
+    <button id="exportCsvAnalytics" class="bg-rail-600 hover:bg-rail-700 text-white px-3 py-1 rounded text-sm mb-3"><i class="fas fa-download mr-1"></i> Экспорт CSV</button>
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="bg-gray-100 dark:bg-gray-700 text-left">
+            <th class="px-3 py-2">№</th><th class="px-3 py-2">Направление</th><th class="px-3 py-2">Платформа</th><th class="px-3 py-2">Статус</th><th class="px-3 py-2">Задержка (мин)</th><th class="px-3 py-2">Пассажиры</th>
+          </tr>
+        </thead>
+        <tbody id="analyticsTableBody"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL -->
+<div id="trainModal" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4">
+  <div class="bg-white dark:bg-gray-800 rounded-xl p-6 max-w-lg w-full shadow-2xl relative">
+    <button id="closeModal" class="absolute top-3 right-3 text-gray-500 hover:text-gray-800 dark:hover:text-gray-200"><i class="fas fa-times text-xl"></i></button>
+    <h3 class="text-xl font-bold mb-4" id="modalTitle">Детали поезда</h3>
+    <div id="modalBody" class="space-y-3 text-sm"></div>
+  </div>
+</div>
+
+<script>
+// ===================== DATA =====================
+const STATIONS = ['Москва','Санкт-Петербург','Казань','Нижний Новгород','Екатеринбург','Самара','Ростов-на-Дону','Уфа','Краснодар','Воронеж'];
+const DIRECTIONS = ['Север','Юг','Восток','Запад','Центр'];
+const STATUSES = ['at_station','in_transit','delayed'];
+const STATUS_LABEL = {at_station:'На станции',in_transit:'В пути',delayed:'Опаздывает'};
+const PLATFORMS = [1,2,3,4,5];
+const CREW_ROLES = ['Машинист','Помощник машиниста','Проводник','Проводник','Проводник','Начальник поезда'];
+
+let trains = [];
+let events = [];
+let sortCol = 'number', sortAsc = true;
+let currentFilter = 'all', currentSearch = '', currentEventFilter = 'all', selectedPlatform = null;
+let delayChart = null;
+let securityTimerInterval = null;
+let autoUpdateInterval = null;
+
+// ===================== GENERATE =====================
+function randInt(a,b){ return Math.floor(Math.random()*(b-a+1))+a; }
+function randItem(arr){ return arr[Math.floor(Math.random()*arr.length)]; }
+function randDelay(){ return Math.random()<0.3 ? randInt(5,45) : 0; }
+
+function generateTrains(n=20){
+  const list=[];
+  for(let i=0;i<n;i++){
+    const delay=randDelay();
+    const status=delay>0?'delayed':randItem(['at_station','in_transit']);
+    const platform=status==='at_station'?randItem(PLATFORMS):null;
+    list.push({
+      id:i+1, number:randInt(100,9999), direction:randItem(DIRECTIONS),
+      from:randItem(STATIONS), to:randItem(STATIONS),
+      status, platform, delay,
+      passengers:randInt(50,600),
+      crew: CREW_ROLES.map(r=>({role:r,name:`${randItem(['Иванов','Петров','Сидоров','Кузнецов','Смирнов','Васильев','Попов','Новиков'])} ${randItem(['А.','Б.','В.','Г.','Д.','Е.'])}.`})),
+      delayReason: delay>0 ? randItem(['Поломка локомотива','Проблемы с путями','Погодные условия','Техническое обслуживание','Задержка на предыдущей станции','Нехватка персонала']) : null,
+      depTime: `${randInt(0,23).toString().padStart(2,'0')}:${randInt(0,59).toString().padStart(2,'0')}`,
+      arrTime: `${randInt(0,23).toString().padStart(2,'0')}:${randInt(0,59).toString().padStart(2,'0')}`
+    });
+  }
+  return list;
+}
+
+function generateEvents(n=8){
+  const list=[];
+  const types=['arrival','departure','delay','staff'];
+  for(let i=0;i<n;i++){
+    const type=randItem(types);
+    const train=randItem(trains);
+    list.push({
+      id:i+1, type,
+      text: type==='arrival' ? `Поезд №${train.number} прибыл на платформу ${train.platform||randInt(1,5)}` :
+            type==='departure' ? `Поезд №${train.number} отправлен с платформы ${train.platform||randInt(1,5)}` :
+            type==='delay' ? `Поезд №${train.number} задержан на ${train.delay} мин` :
+            `Нехватка персонала на платформе ${randInt(1,5)}`,
+      time: `${randInt(0,23).toString().padStart(2,'0')}:${randInt(0,59).toString().padStart(2,'0')}`,
+      confirmed: type==='staff' ? false : true
+    });
+  }
+  return list.sort((a,b)=>b.time.localeCompare(a.time));
+}
+
+function generateStaff(){
+  return {
+    duty: randInt(3,8), cashiers: randInt(4,10), security: randInt(5,12),
+    maxDuty: 10, maxCashiers: 15, maxSecurity: 20,
+    securityShiftEnd: new Date(Date.now()+randInt(3600000,7200000))
+  };
+}
+
+// ===================== STATE =====================
+let staff = generateStaff();
+let delayData = Array.from({length:24},()=>randInt(0,15));
+
+// ===================== RENDER =====================
+function getRowClass(train){
+  if(train.delay>30) return 'bg-red-900/30';
+  if(train.delay>15) return 'bg-orange-900/20';
+  return '';
+}
+
+function renderTrainTable(){
+  let filtered = trains.filter(t=>{
+    if(currentFilter==='at_station' && t.status!=='at_station') return false;
+    if(currentFilter==='delayed' && t.status!=='delayed') return false;
+    if(currentSearch && !t.number.toString().includes(currentSearch)) return false;
+    if(selectedPlatform && t.platform!==selectedPlatform) return false;
+    return true;
+  });
+  filtered.sort((a,b)=>{
+    let va=a[sortCol], vb=b[sortCol];
+    if(typeof va==='string'){ va=va.toLowerCase(); vb=vb.toLowerCase(); }
+    return sortAsc ? (va>vb?1:-1) : (va<vb?1:-1);
+  });
+
+  // TABLE
+  document.getElementById('trainTableBody').innerHTML = filtered.map(t=>`
+    <tr class="border-b border-gray-200 dark:border-gray-700 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700 ${getRowClass(t)}" data-id="${t.id}">
+      <td class="px-3 py-2 font-mono font-bold">${t.number}</td>
+      <td class="px-3 py-2">${t.direction}</td>
+      <td class="px-3 py-2">${t.platform||'—'}</td>
+      <td class="px-3 py-2">
+        <span class="px-2 py-0.5 rounded text-xs font-semibold
+          ${t.status==='at_station'?'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300':
+            t.status==='delayed'?'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300':
+            'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300'}">
+          ${STATUS_LABEL[t.status]}
+        </span>
+      </td>
+      <td class="px-3 py-2 font-bold ${t.delay>30?'text-red-500':t.delay>15?'text-orange-500':''}">${t.delay>0?t.delay+' мин':'—'}</td>
+      <td class="px-3 py-2">${t.passengers}</td>
+    </tr>
+  `).join('');
+
+  // CARDS
+  document.getElementById('trainCards').innerHTML = filtered.map(t=>`
+    <div class="bg-gray-50 dark:bg-gray-700 rounded-lg p-3 card-hover cursor-pointer ${getRowClass(t)}" data-id="${t.id}">
+      <div class="flex justify-between items-start mb-2">
+        <span class="font-mono font-bold text-lg">${t.number}</span>
+        <span class="px-2 py-0.5 rounded text-xs font-semibold
+          ${t.status==='at_station'?'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300':
+            t.status==='delayed'?'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300':
+            'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300'}">
+          ${STATUS_LABEL[t.status]}
+        </span>
+      </div>
+      <div class="text-sm space-y-1">
+        <div><i class="fas fa-arrow-right text-gray-400 mr-1"></i>${t.direction}</div>
+        <div><i class="fas fa-map-pin text-gray-400 mr-1"></i>Платформа ${t.platform||'—'}</div>
+        <div><i class="fas fa-clock text-gray-400 mr-1"></i>Задержка: <span class="${t.delay>30?'text-red-500':t.delay>15?'text-orange-500':''}">${t.delay>0?t.delay+' мин':'Нет'}</span></div>
+        <div><i class="fas fa-users text-gray-400 mr-1"></i>${t.passengers} пассажиров</div>
+      </div>
+    </div>
+  `).join('');
+
+  // Analytics table
+  document.getElementById('analyticsTableBody').innerHTML = filtered.map(t=>`
+    <tr class="border-b border-gray-200 dark:border-gray-700">
+      <td class="px-3 py-2 font-mono">${t.number}</td>
+      <td class="px-3 py-2">${t.direction}</td>
+      <td class="px-3 py-2">${t.platform||'—'}</td>
+      <td class="px-3 py-2">${STATUS_LABEL[t.status]}</td>
+      <td class="px-3 py-2 ${t.delay>30?'text-red-500':t.delay>15?'text-orange-500':''}">${t.delay>0?t.delay:'—'}</td>
+      <td class="px-3 py-2">${t.passengers}</td>
+    </tr>
+  `).join('');
+}
+
+function renderKPI(){
+  const atStation=trains.filter(t=>t.status==='at_station').length;
+  const inTransit=trains.filter(t=>t.status==='in_transit').length;
+  const delayed=trains.filter(t=>t.status==='delayed').length;
+  const totalPassengers=trains.reduce((s,t)=>s+t.passengers,0);
+  const loadPct=Math.min(100,Math.round(totalPassengers/12000*100));
+  const loadLabel=loadPct>70?'Высокая':loadPct>40?'Средняя':'Низкая';
+  const loadColor=loadPct>70?'text-red-500':loadPct>40?'text-yellow-500':'text-green-500';
+
+  document.getElementById('kpiLoad').innerHTML=`<span class="${loadColor}">${loadLabel}</span> <span class="text-base font-normal text-gray-500">(${totalPassengers} чел)</span>`;
+  document.getElementById('kpiLoadBar').querySelector('div').style.width=loadPct+'%';
+  document.getElementById('kpiLoadBar').querySelector('div').className=`h-full progress-bar ${loadPct>70?'bg-red-500':loadPct>40?'bg-yellow-500':'bg-green-500'}`;
+  document.getElementById('kpiAtStation').textContent=atStation;
+  document.getElementById('kpiInTransit').textContent=inTransit;
+  document.getElementById('kpiDelayed').textContent=delayed;
+
+  // Safety
+  const safetyEl=document.getElementById('kpiSafety');
+  const safetyIcon=document.getElementById('safetyIcon');
+  if(delayed>5){
+    safetyEl.textContent='КРИТИЧЕСКИЙ'; safetyEl.className='text-2xl font-bold text-red-500 blink';
+    safetyIcon.className='fas fa-exclamation-triangle text-red-500 blink';
+  } else if(delayed>2){
+    safetyEl.textContent='ВНИМАНИЕ'; safetyEl.className='text-2xl font-bold text-yellow-500';
+    safetyIcon.className='fas fa-exclamation-circle text-yellow-500';
+  } else {
+    safetyEl.textContent='НОРМА'; safetyEl.className='text-2xl font-bold text-green-500';
+    safetyIcon.className='fas fa-shield-alt text-green-500';
+  }
+
+  // Next departure
+  const atStationTrains=trains.filter(t=>t.status==='at_station').sort((a,b)=>a.depTime.localeCompare(b.depTime));
+  if(atStationTrains.length>0){
+    const next=atStationTrains[0];
+    document.getElementById('kpiNextDep').textContent=`Поезд №${next.number}`;
+    document.getElementById('kpiNextDepDetail').textContent=`${next.direction} → ${next.to} | Платформа ${next.platform} | ${next.depTime}`;
+  } else {
+    document.getElementById('kpiNextDep').textContent='Нет данных';
+    document.getElementById('kpiNextDepDetail').textContent='—';
+  }
+
+  // Recommendations
+  const recs=[];
+  if(delayed>3) recs.push({icon:'fa-exclamation-triangle',color:'text-red-500',text:'Усильте контроль на платформах — более 3 задержек'});
+  const upcoming=trains.filter(t=>t.status==='in_transit').length;
+  if(upcoming>2) recs.push({icon:'fa-user-clock',color:'text-yellow-500',text:'Подготовьте бригады — ожидается более 2 прибытий'});
+  if(loadPct>70) recs.push({icon:'fa-cash-register',color:'text-blue-500',text:'Откройте дополнительные кассы — высокая загрузка'});
+  if(staff.security<6) recs.push({icon:'fa-user-shield',color:'text-orange-500',text:'Недостаточно охраны на станции'});
+  document.getElementById('recommendationsList').innerHTML=recs.length?recs.map(r=>`
+    <div class="flex items-start gap-2 p-2 bg-gray-50 dark:bg-gray-700 rounded-lg">
+      <i class="fas ${r.icon} ${r.color} mt-0.5"></i>
+      <span class="text-sm">${r.text}</span>
+    </div>
+  `).join(''):'<div class="text-sm text-gray-400">Нет рекомендаций</div>';
+}
+
+function renderEvents(){
+  let filtered=events.filter(e=>{
+    if(currentEventFilter==='delay' && e.type!=='delay') return false;
+    if(currentEventFilter==='arrival' && e.type!=='arrival') return false;
+    return true;
+  });
+  document.getElementById('eventsList').innerHTML=filtered.map(e=>`
+    <div class="flex items-start gap-2 p-2 bg-gray-50 dark:bg-gray-700 rounded-lg text-sm ${!e.confirmed?'border-l-4 border-yellow-500':''}">
+      <i class="fas ${e.type==='delay'?'fa-exclamation-triangle text-red-500':e.type==='arrival'?'fa-train text-green-500':e.type==='departure'?'fa-sign-out-alt text-blue-500':'fa-user-times text-yellow-500'} mt-0.5"></i>
+      <div class="flex-1">
+        <div>${e.text}</div>
+        <div class="text-xs text-gray-400">${e.time}</div>
+      </div>
+      ${!e.confirmed?`<button class="confirm-event text-xs bg-yellow-500 hover:bg-yellow-600 text-white px-2 py-0.5 rounded" data-id="${e.id}">Подтвердить</button>`:''}
+    </div>
+  `).join('');
+
+  document.querySelectorAll('.confirm-event').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      const ev=events.find(e=>e.id==+btn.dataset.id);
+      if(ev){ ev.confirmed=true; renderEvents(); }
+    });
+  });
+}
+
+function renderStationScheme(){
+  const platformStatuses={};
+  trains.forEach(t=>{ if(t.platform) platformStatuses[t.platform]=t; });
+
+  document.getElementById('stationScheme').innerHTML=PLATFORMS.map(p=>{
+    const t=platformStatuses[p];
+    let bgClass='bg-green-500', textClass='text-white', label='Свободна';
+    if(t){
+      if(t.delay>15){ bgClass='bg-red-500'; label='Задержка'; }
+      else { bgClass='bg-yellow-500'; label='Поезд №'+t.number; }
+    }
+    const isSelected=selectedPlatform===p;
+    return `
+    <div class="platform-btn flex items-center gap-3 p-3 rounded-lg cursor-pointer ${isSelected?'ring-2 ring-rail-400 bg-gray-100 dark:bg-gray-700':'bg-gray-50 dark:bg-gray-700'}" data-platform="${p}">
+      <div class="w-12 h-12 ${bgClass} rounded-lg flex items-center justify-center text-white font-bold text-lg shadow">${p}</div>
+      <div>
+        <div class="font-semibold">Платформа ${p}</div>
+        <div class="text-xs text-gray-400">${label}</div>
+      </div>
+    </div>`;
+  }).join('');
+
+  document.querySelectorAll('.platform-btn').forEach(el=>{
+    el.addEventListener('click',()=>{
+      const p=+el.dataset.platform;
+      selectedPlatform=selectedPlatform===p?null:p;
+      renderStationScheme();
+      renderTrainTable();
+    });
+  });
+}
+
+function renderStaff(){
+  document.getElementById('staffDuty').textContent=`${staff.duty}/${staff.maxDuty}`;
+  document.getElementById('staffCashiers').textContent=`${staff.cashiers}/${staff.maxCashiers}`;
+  document.getElementById('staffSecurity').textContent=`${staff.security}/${staff.maxSecurity}`;
+  document.getElementById('barDuty').style.width=(staff.duty/staff.maxDuty*100)+'%';
+  document.getElementById('barCashiers').style.width=(staff.cashiers/staff.maxCashiers*100)+'%';
+  document.getElementById('barSecurity').style.width=(staff.security/staff.maxSecurity*100)+'%';
+}
+
+function updateSecurityTimer(){
+  const now=Date.now();
+  const diff=Math.max(0,staff.securityShiftEnd-now);
+  const h=Math.floor(diff/3600000), m=Math.floor((diff%3600000)/60000), s=Math.floor((diff%60000)/1000);
+  document.getElementById('securityTimer').textContent=`${h.toString().padStart(2,'0')}:${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+}
+
+function renderDelayChart(){
+  const ctx=document.getElementById('delayChart').getContext('2d');
+  if(delayChart) delayChart.destroy();
+  delayChart=new Chart(ctx,{
+    type:'bar',
+    data:{
+      labels: Array.from({length:24},(_,i)=>i+':00'),
+      datasets:[{label:'Задержки (мин)',data:delayData,backgroundColor:'rgba(14,165,233,0.6)',borderColor:'rgba(14,165,233,1)',borderWidth:1}]
+    },
+    options:{
+      responsive:true,
+      plugins:{legend:{labels:{color:document.documentElement.classList.contains('dark')?'#e5e7eb':'#374151'}}},
+      scales:{
+        x:{ticks:{color:document.documentElement.classList.contains('dark')?'#9ca3af':'#6b7280'},grid:{color:document.documentElement.classList.contains('dark')?'#374151':'#e5e7eb'}},
+        y:{ticks:{color:document.documentElement.classList.contains('dark')?'#9ca3af':'#6b7280'},grid:{color:document.documentElement.classList.contains('dark')?'#374151':'#e5e7eb'}}
+      }
+    }
+  });
+}
+
+// ===================== MODAL =====================
+function openModal(trainId){
+  const t=trains.find(x=>x.id===trainId);
+  if(!t) return;
+  document.getElementById('modalTitle').textContent=`Поезд №${t.number}`;
+  document.getElementById('modalBody').innerHTML=`
+    <div class="grid grid-cols-2 gap-2">
+      <div class="text-gray-500">Направление:</div><div class="font-semibold">${t.direction}</div>
+      <div class="text-gray-500">Маршрут:</div><div>${t.from} → ${t.to}</div>
+      <div class="text-gray-500">Платформа:</div><div>${t.platform||'—'}</div>
+      <div class="text-gray-500">Статус:</div><div>${STATUS_LABEL[t.status]}</div>
+      <div class="text-gray-500">Задержка:</div><div class="${t.delay>30?'text-red-500':t.delay>15?'text-orange-500':''}">${t.delay>0?t.delay+' мин':'Нет'}</div>
+      <div class="text-gray-500">Причина:</div><div>${t.delayReason||'—'}</div>
+      <div class="text-gray-500">Пассажиры:</div><div>${t.passengers}</div>
+      <div class="text-gray-500">Отправление:</div><div>${t.depTime}</div>
+      <div class="text-gray-500">Прибытие:</div><div>${t.arrTime}</div>
+    </div>
+    <div class="mt-4 pt-3 border-t border-gray-200 dark:border-gray-700">
+      <div class="font-semibold mb-2">Состав бригады:</div>
+      <div class="space-y-1">${t.crew.map(c=>`<div class="flex justify-between text-sm"><span>${c.role}</span><span>${c.name}</span></div>`).join('')}</div>
+    </div>
+  `;
+  document.getElementById('trainModal').classList.remove('hidden');
+}
+
+document.getElementById('closeModal').addEventListener('click',()=>document.getElementById('trainModal').classList.add('hidden'));
+document.getElementById('trainModal').addEventListener('click',e=>{ if(e.target===e.currentTarget) document.getElementById('trainModal').classList.add('hidden'); });
+
+// ===================== AUTO UPDATE =====================
+function autoUpdate(){
+  // Change 1-2 trains
+  const count=randInt(1,2);
+  for(let i=0;i<count;i++){
+    const t=randItem(trains);
+    const oldStatus=t.status;
+    if(Math.random()<0.5 && t.status==='in_transit'){
+      t.status='at_station'; t.platform=randItem(PLATFORMS);
+      events.unshift({id:Date.now()+i,type:'arrival',text:`Поезд №${t.number} прибыл на платформу ${t.platform}`,time:new Date().toTimeString().slice(0,5),confirmed:true});
+    } else if(Math.random()<0.5 && t.status==='at_station'){
+      t.status='in_transit'; t.platform=null;
+      events.unshift({id:Date.now()+i,type:'departure',text:`Поезд №${t.number} отправлен с платформы ${t.platform||randInt(1,5)}`,time:new Date().toTimeString().slice(0,5),confirmed:true});
+    } else {
+      t.delay=randDelay();
+      t.status=t.delay>0?'delayed':'at_station';
+      if(t.delay>0) events.unshift({id:Date.now()+i,type:'delay',text:`Поезд №${t.number} задержан на ${t.delay} мин`,time:new Date().toTimeString().slice(0,5),confirmed:true});
+    }
+    if(oldStatus!==t.status || (t.delay>0 && Math.random()<0.3)){
+      // already added event above
+    }
+  }
+  // Random staff event
+  if(Math.random()<0.2){
+    events.unshift({id:Date.now(),type:'staff',text:`Нехватка персонала на платформе ${randInt(1,5)}`,time:new Date().toTimeString().slice(0,5),confirmed:false});
+  }
+  events=events.slice(0,30);
+  // Update delay chart data
+  const hour=new Date().getHours();
+  delayData[hour]=trains.filter(t=>t.delay>0).reduce((s,t)=>s+t.delay,0);
+  renderAll();
+}
+
+function renderAll(){
+  renderKPI();
+  renderTrainTable();
+  renderEvents();
+  renderStationScheme();
+  renderStaff();
+  if(delayChart) renderDelayChart();
+}
+
+// ===================== ROLE FILTER =====================
+function applyRole(){
+  const role=document.getElementById('roleSelect').value;
+  const kpi=document.getElementById('kpiSection');
+  const recs=document.getElementById('recommendationsSection');
+  const trainsSec=document.getElementById('trainsSection');
+  const eventsSec=document.getElementById('eventsSection');
+  const stationSec=document.getElementById('stationSection');
+  const staffSec=document.getElementById('staffSection');
+
+  if(role==='chief'){
+    [kpi,recs,trainsSec,eventsSec,stationSec,staffSec].forEach(el=>el.style.display='');
+  } else if(role==='dispatcher'){
+    [kpi,recs,trainsSec,eventsSec,stationSec,staffSec].forEach(el=>el.style.display='none');
+    [trainsSec,eventsSec].forEach(el=>el.style.display='');
+  } else if(role==='security'){
+    [kpi,recs,trainsSec,eventsSec,stationSec,staffSec].forEach(el=>el.style.display='none');
+    [stationSec].forEach(el=>el.style.display='');
+    // Show safety KPI for security
+    kpi.style.display='grid';
+    document.getElementById('kpiLoad').parentElement.style.display='none';
+    document.getElementById('kpiAtStation').parentElement.style.display='none';
+    document.getElementById('kpiNextDep').parentElement.style.display='none';
+  }
+}
+
+// ===================== EXPORT CSV =====================
+function exportCSV(){
+  const header='Номер,Направление,Платформа,Статус,Задержка(мин),Пассажиры\n';
+  const rows=trains.map(t=>`${t.number},${t.direction},${t.platform||''},${STATUS_LABEL[t.status]},${t.delay},${t.passengers}`).join('\n');
+  const blob=new Blob(['\uFEFF'+header+rows],{type:'text/csv;charset=utf-8;'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='trains.csv'; a.click();
+}
+
+// ===================== THEME =====================
+function toggleTheme(){
+  document.documentElement.classList.toggle('dark');
+  const isDark=document.documentElement.classList.contains('dark');
+  localStorage.setItem('theme',isDark?'dark':'light');
+  if(delayChart) renderDelayChart();
+}
+
+// ===================== EVENT LISTENERS =====================
+document.getElementById('filterStatus').addEventListener('change',e=>{ currentFilter=e.target.value; renderTrainTable(); });
+document.getElementById('searchTrain').addEventListener('input',e=>{ currentSearch=e.target.value; renderTrainTable(); });
+document.getElementById('filterEvent').addEventListener('change',e=>{ currentEventFilter=e.target.value; renderEvents(); });
+document.getElementById('exportCsv').addEventListener('click',exportCSV);
+document.getElementById('exportCsvAnalytics').addEventListener('click',exportCSV);
+document.getElementById('themeToggle').addEventListener('click',toggleTheme);
+document.getElementById('roleSelect').addEventListener('change',applyRole);
+document.getElementById('btnReplacement').addEventListener('click',()=>{
+  staff.duty=Math.min(staff.maxDuty,staff.duty+2);
+  staff.cashiers=Math.min(staff.maxCashiers,staff.cashiers+3);
+  staff.security=Math.min(staff.maxSecurity,staff.security+4);
+  staff.securityShiftEnd=new Date(Date.now()+7200000);
+  renderStaff();
+});
+
+// Table sorting
+document.querySelectorAll('th[data-sort]').forEach(th=>{
+  th.addEventListener('click',()=>{
+    const col=th.dataset.sort;
+    if(sortCol===col) sortAsc=!sortAsc; else { sortCol=col; sortAsc=true; }
+    renderTrainTable();
+  });
+});
+
+// Table row click
+document.addEventListener('click',e=>{
+  const row=e.target.closest('tr[data-id]');
+  if(row){ openModal(+row.dataset.id); return; }
+  const card=e.target.closest('[data-id]');
+  if(card && !card.closest('#trainCards')) return;
+  if(card && card.closest('#trainCards')){ openModal(+card.dataset.id); }
+});
+
+// Tabs
+document.getElementById('tabDashboard').addEventListener('click',()=>{
+  document.getElementById('dashboardTab').classList.remove('hidden');
+  document.getElementById('analyticsTab').classList.add('hidden');
+  document.getElementById('tabDashboard').className='px-4 py-2 font-semibold border-b-2 border-rail-500 text-rail-500';
+  document.getElementById('tabAnalytics').className='px-4 py-2 font-semibold border-b-2 border-transparent hover:text-rail-400';
+});
+document.getElementById('tabAnalytics').addEventListener('click',()=>{
+  document.getElementById('dashboardTab').classList.add('hidden');
+  document.getElementById('analyticsTab').classList.remove('hidden');
+  document.getElementById('tabAnalytics').className='px-4 py-2 font-semibold border-b-2 border-rail-500 text-rail-500';
+  document.getElementById('tabDashboard').className='px-4 py-2 font-semibold border-b-2 border-transparent hover:text-rail-400';
+  renderDelayChart();
+});
+
+// ===================== INIT =====================
+function init(){
+  // Theme
+  if(localStorage.getItem('theme')==='light') document.documentElement.classList.remove('dark');
+
+  trains=generateTrains(20);
+  events=generateEvents(8);
+  staff=generateStaff();
+
+  renderAll();
+  applyRole();
+
+  // Timers
+  securityTimerInterval=setInterval(updateSecurityTimer,1000);
+  updateSecurityTimer();
+  autoUpdateInterval=setInterval(autoUpdate,30000);
+}
+
+init();
+</script>
+</body>
+</html>
